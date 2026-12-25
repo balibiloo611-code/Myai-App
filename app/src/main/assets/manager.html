@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="ur">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MyAI Girlfriend</title>
+  <style>
+    body{font-family:Arial,sans-serif;background:#0f172a;color:#f8fafc;margin:0;padding:14px}
+    .card{background:#1e293b;border-radius:12px;padding:14px;margin-bottom:12px}
+    h1{margin:0 0 6px;font-size:20px}
+    .badge{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px}
+    .on{background:#16a34a}.off{background:#dc2626}.warn{background:#d97706}
+    input,textarea,select{width:100%;box-sizing:border-box;border-radius:8px;border:1px solid #475569;padding:10px;background:#0f172a;color:#f8fafc;margin-top:6px}
+    button{padding:10px 14px;border:0;border-radius:8px;font-weight:bold;margin-top:8px;margin-right:6px;background:#38bdf8;color:#0f172a}
+    button.sec{background:#334155;color:#f8fafc}
+    .msg{margin-top:8px;font-size:13px;color:#86efac;max-height:320px;overflow-y:auto}
+    .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+    label.chk{font-size:13px;display:flex;align-items:center;gap:6px;margin-top:8px}
+    label.chk input{width:auto;margin:0}
+    video,canvas{width:100%;border-radius:10px;margin-top:8px;background:#020617}
+    canvas{display:none}
+    .chat-item{display:flex;gap:8px;align-items:flex-start;margin-bottom:10px}
+    .avatar{width:34px;height:34px;border-radius:50%;object-fit:cover;background:#334155;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:12px;color:#e2e8f0}
+    .bubble{background:#0f172a;border-radius:10px;padding:8px 10px;flex:1;white-space:pre-wrap}
+    .preview-row{display:flex;gap:14px;flex-wrap:wrap;margin-top:8px}
+    .preview-box{display:flex;align-items:center;gap:8px;font-size:12px;color:#cbd5e1}
+    .preview-box img{width:46px;height:46px;border-radius:50%;object-fit:cover;border:1px solid #475569}
+    .modal-backdrop{position:fixed;inset:0;background:rgba(2,6,23,.88);display:none;align-items:center;justify-content:center;padding:16px;z-index:50}
+    .modal{background:#1e293b;border:1px solid #475569;border-radius:14px;padding:16px;width:100%;max-width:420px}
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1 id="appTitle">MyAI Girlfriend</h1>
+    <span id="net" class="badge off">OFFLINE</span>
+  </div>
+
+  <div id="onboardingModal" class="modal-backdrop">
+    <div class="modal">
+      <h2 style="margin:0 0 8px;font-size:18px">شروعاتی سیٹ اپ</h2>
+      <p style="margin:0 0 10px;font-size:13px;color:#cbd5e1">
+        پہلے اجازتیں دیں، نام لکھیں، اور API Key ڈال کر <strong>اوکے</strong> دبائیں۔
+      </p>
+      <button type="button" class="sec" onclick="requestInitialPermissions()">اجازتیں مانگو (مائیک / کیمرہ)</button>
+      <div id="permStatus" class="msg"></div>
+      <input id="obUserName" type="text" placeholder="آپ کا نام (جس سے وہ بلائے)" />
+      <input id="obGfName" type="text" placeholder="گرل فرینڈ کا نام" />
+      <input id="obApiKey" type="password" placeholder="Gemini API Key" />
+      <div id="obErr" class="msg" style="color:#fca5a5"></div>
+      <button type="button" onclick="completeOnboarding()">اوکے</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <strong>Settings (نام، API Key اور اختیاری تصاویر)</strong>
+    <input id="userNameInput" type="text" placeholder="آپ کا نام (اختیاری)" />
+    <input id="gfNameInput" type="text" placeholder="گرل فرینڈ کا نام (اختیاری)" />
+    <input id="apiKey" type="password" placeholder="Gemini API Key" />
+
+    <div class="preview-row">
+      <div class="preview-box">
+        <img id="userAvatarPreview" alt="آپ" style="display:none" />
+        <div>
+          <div>آپ کی تصویر (اختیاری)</div>
+          <input id="userAvatarFile" type="file" accept="image/*" />
+          <button class="sec" type="button" onclick="clearAvatar('user')">ہٹائیں</button>
+        </div>
+      </div>
+
+      <div class="preview-box">
+        <img id="gfAvatarPreview" alt="وہ" style="display:none" />
+        <div>
+          <div>گرل فرینڈ کی تصویر (اختیاری)</div>
+          <input id="gfAvatarFile" type="file" accept="image/*" />
+          <button class="sec" type="button" onclick="clearAvatar('gf')">ہٹائیں</button>
+        </div>
+      </div>
+    </div>
+
+    <button type="button" onclick="saveSettings()">سیٹنگز محفوظ کرو</button>
+    <button type="button" class="sec" onclick="openOnboarding()">سیٹ اپ دوبارہ چلائیں</button>
+    <div id="settingsMsg" class="msg"></div>
+  </div>
+
+  <div class="card">
+    <strong>Chat & Voice</strong>
+    <textarea id="prompt" rows="3" placeholder="یہاں لکھو یا مائیک سے بولو..."></textarea>
+    <div class="row">
+      <button type="button" onclick="askAI()">بھیجو</button>
+      <button type="button" onclick="startMicVoiceChat()">مائیک</button>
+      <button type="button" onclick="clearChat()">چیٹ صاف کرو</button>
+    </div>
+    <label class="chk">
+      <input id="autoVoice" type="checkbox" checked />
+      جواب آتے ہی خود بخود صرف اردو الفاظ میں بولے
+    </label>
+    <div id="reply" class="msg"></div>
+  </div>
+
+  <div class="card">
+    <strong>Mic Control (وائس کمانڈ: ٹارچ آن/آف، میوٹ، کیمرہ)</strong>
+    <div class="row">
+      <button type="button" onclick="startMicVoiceChat()">مائیک آن کرو</button>
+      <button type="button" onclick="speakLast()">دوبارہ سنو</button>
+      <button type="button" onclick="stopSpeak()">آواز روکو</button>
+    </div>
+    <div id="voiceMsg" class="msg"></div>
+  </div>
+
+  <div class="card">
+    <strong>Camera Check</strong>
+    <div class="row">
+      <button type="button" onclick="openCam()">کیمرہ آن کرو</button>
+      <button type="button" onclick="snapAndAsk()">چہرہ دیکھ کر پوچھو</button>
+      <button type="button" onclick="closeCam()">کیمرہ بند کرو</button>
+    </div>
+    <video id="camVideo" autoplay playsinline muted></video>
+    <canvas id="camCanvas"></canvas>
+    <div id="camMsg" class="msg"></div>
+  </div>
+
+  <div class="card">
+    <strong>Notes</strong>
+    <textarea id="notes" rows="3" placeholder="نوٹس..."></textarea>
+    <button type="button" onclick="saveNotes()">محفوظ کرو</button>
+    <div id="noteMsg" class="msg"></div>
+  </div>
+
+  <script>
+    window.addEventListener("error", function(ev){
+      var el = document.getElementById("settingsMsg") || document.getElementById("voiceMsg");
+      if (el) el.textContent = "JS Error: " + (ev.message || "unknown");
+    });
+
+    var MODEL = "gemini-3.5-flash-lite";
+    var netEl = document.getElementById("net");
+    var keyEl = document.getElementById("apiKey");
+    var notesEl = document.getElementById("notes");
+    var replyEl = document.getElementById("reply");
+    var autoVoiceEl = document.getElementById("autoVoice");
+
+    var userNameEl = document.getElementById("userNameInput");
+    var gfNameEl = document.getElementById("gfNameInput");
+    var userPreviewEl = document.getElementById("userAvatarPreview");
+    var gfPreviewEl = document.getElementById("gfAvatarPreview");
+    var onboardingEl = document.getElementById("onboardingModal");
+
+    function storageGet(k){
+      try {
+        var v = localStorage.getItem(k);
+        if (v !== null) return v;
+      } catch (e) {}
+      try {
+        var bag = JSON.parse(window.name || "{}");
+        return Object.prototype.hasOwnProperty.call(bag, k) ? bag[k] : null;
+      } catch (e) { return null; }
+    }
+
+    function storageSet(k, v){
+      try { localStorage.setItem(k, v); } catch (e) {}
+      try {
+        var bag = JSON.parse(window.name || "{}");
+        bag[k] = v;
+        window.name = JSON.stringify(bag);
+      } catch (e) {}
+    }
+
+    function storageRemove(k){
+      try { localStorage.removeItem(k); } catch (e) {}
+      try {
+        var bag = JSON.parse(window.name || "{}");
+        delete bag[k];
+        window.name = JSON.stringify(bag);
+      } catch (e) {}
+    }
+
+    var profile = {};
+    try { profile = JSON.parse(storageGet("myai_profile") || "{}"); } catch (e) { profile = {}; }
+    if (!profile || typeof profile !== "object") profile = {};
+
+    userNameEl.value = profile.userName || "";
+    gfNameEl.value = profile.gfName || "";
+
+    var savedKey = String(storageGet("myai_key") || profile.apiKey || "").trim();
+    keyEl.value = savedKey;
+
+    function getApiKey(){
+      return String(keyEl.value || storageGet("myai_key") || profile.apiKey || "").trim();
+    }
+
+    function persistApiKey(val){
+      var clean = String(val || "").trim();
+      keyEl.value = clean;
+      profile.apiKey = clean;
+      storageSet("myai_key", clean);
+      storageSet("myai_profile", JSON.stringify(profile));
+      updateStatusBadge();
+    }
+
+    keyEl.addEventListener("input", function(){ persistApiKey(keyEl.value); });
+
+    function updateStatusBadge(){
+      var hasKey = Boolean(getApiKey());
+      var hasNet = Boolean(navigator.onLine);
+
+      if (hasNet && hasKey){
+        netEl.textContent = "ONLINE";
+        netEl.className = "badge on";
+      } else if (hasNet && !hasKey){
+        netEl.textContent = "API KEY REQUIRED";
+        netEl.className = "badge warn";
+      } else {
+        netEl.textContent = "OFFLINE";
+        netEl.className = "badge off";
+      }
+
+      if (!hasNet && hasKey && typeof fetch === "function"){
+        fetch("https://generativelanguage.googleapis.com/", { method: "HEAD", mode: "no-cors" })
+          .then(function(){
+            netEl.textContent = "ONLINE";
+            netEl.className = "badge on";
+          })
+          .catch(function(){});
+      }
+    }
+
+    window.addEventListener("online", updateStatusBadge);
+    window.addEventListener("offline", updateStatusBadge);
+    updateStatusBadge();
+
+    function openOnboarding(){
+      document.getElementById("obUserName").value = profile.userName || "";
+      document.getElementById("obGfName").value = profile.gfName || "";
+      document.getElementById("obApiKey").value = getApiKey();
+      document.getElementById("obErr").textContent = "";
+      onboardingEl.style.display = "flex";
+    }
+
+    function shouldShowOnboarding(){
+      return !(profile.setupDone === true && Boolean(getApiKey()));
+    }
+
+    function requestInitialPermissions(){
+      var st = document.getElementById("permStatus");
+      try{
+        if (window.AndroidBridge && typeof window.AndroidBridge.requestPermissions === "function"){
+          window.AndroidBridge.requestPermissions();
+          profile.permsAsked = true;
+          storageSet("myai_profile", JSON.stringify(profile));
+          st.textContent = "ایپ کی اجازتوں کی درخواست بھیج دی گئی ہے۔";
+          return;
+        }
+        if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia){
+          navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: true })
+            .then(function(stream){
+              stream.getTracks().forEach(function(t){ t.stop(); });
+              profile.permsAsked = true;
+              storageSet("myai_profile", JSON.stringify(profile));
+              st.textContent = "مائیک اور کیمرے کی اجازت مل گئی۔";
+            })
+            .catch(function(e){
+              st.textContent = "اجازت بعد میں بھی دی جا سکتی ہے: " + e.message;
+            });
+        }
+      }catch(e){
+        st.textContent = "اجازت بعد میں بھی دی جا سکتی ہے: " + e.message;
+      }
+    }
+
+    function completeOnboarding(){
+      var k = String(document.getElementById("obApiKey").value || "").trim();
+      var err = document.getElementById("obErr");
+      if (!k){
+        err.textContent = "آگے بڑھنے کے لیے API Key ڈالیں۔";
+        return;
+      }
+      err.textContent = "";
+      profile.userName = String(document.getElementById("obUserName").value || "").trim();
+      profile.gfName = String(document.getElementById("obGfName").value || "").trim();
+      profile.apiKey = k;
+      profile.setupDone = true;
+      userNameEl.value = profile.userName;
+      gfNameEl.value = profile.gfName;
+      storageSet("myai_profile", JSON.stringify(profile));
+      persistApiKey(k);
+      onboardingEl.style.display = "none";
+      renderAvatarsPreview();
+      renderHistory();
+      var greet = profile.userName ? ("ہیلو " + profile.userName + "، میں آن لائن ہوں۔") : "ہیلو، میں آن لائن ہوں۔";
+      if (autoVoiceEl.checked) speakText(greet);
+    }
+
+    if (shouldShowOnboarding()) openOnboarding();
+
+    function renderAvatarsPreview(){
+      if (profile.userAvatar){
+        userPreviewEl.src = profile.userAvatar;
+        userPreviewEl.style.display = "block";
+      } else {
+        userPreviewEl.removeAttribute("src");
+        userPreviewEl.style.display = "none";
+      }
+      if (profile.gfAvatar){
+        gfPreviewEl.src = profile.gfAvatar;
+        gfPreviewEl.style.display = "block";
+      } else {
+        gfPreviewEl.removeAttribute("src");
+        gfPreviewEl.style.display = "none";
+      }
+      document.getElementById("appTitle").textContent = profile.gfName ? ("MyAI — " + profile.gfName) : "MyAI Girlfriend";
+    }
+    renderAvatarsPreview();
+
+    function readFileAsDataUrl(file, cb){
+      var reader = new FileReader();
+      reader.onload = function(){ cb(reader.result); };
+      reader.readAsDataURL(file);
+    }
+
+    document.getElementById("userAvatarFile").addEventListener("change", function(e){
+      var f = e.target.files && e.target.files[0];
+      if (!f) return;
+      readFileAsDataUrl(f, function(url){
+        profile.userAvatar = url;
+        storageSet("myai_profile", JSON.stringify(profile));
+        renderAvatarsPreview();
+        renderHistory();
+      });
+    });
+
+    document.getElementById("gfAvatarFile").addEventListener("change", function(e){
+      var f = e.target.files && e.target.files[0];
+      if (!f) return;
+      readFileAsDataUrl(f, function(url){
+        profile.gfAvatar = url;
+        storageSet("myai_profile", JSON.stringify(profile));
+        renderAvatarsPreview();
+        renderHistory();
+      });
+    });
+
+    function clearAvatar(who){
+      if (who === "user") delete profile.userAvatar;
+      if (who === "gf") delete profile.gfAvatar;
+      storageSet("myai_profile", JSON.stringify(profile));
+      renderAvatarsPreview();
+      renderHistory();
+    }
+
+    function saveSettings(){
+      profile.userName = String(userNameEl.value || "").trim();
+      profile.gfName = String(gfNameEl.value || "").trim();
+      profile.apiKey = String(keyEl.value || "").trim();
+      profile.setupDone = Boolean(profile.apiKey);
+      storageSet("myai_profile", JSON.stringify(profile));
+      persistApiKey(profile.apiKey);
+      renderAvatarsPreview();
+      renderHistory();
+      document.getElementById("settingsMsg").textContent = "سیٹنگز محفوظ ہو گئیں۔";
+    }
+
+    function buildSystemPrompt(){
+      var u = profile.userName ? ("صارف کا نام " + profile.userName + " ہے، انہیں پیار سے اسی نام سے بلاؤ۔") : "";
+      var g = profile.gfName ? ("تمہارا نام " + profile.gfName + " ہے۔") : "";
+      return "تم ایک پیار بھری، نرم لہجے اور خیال رکھنے والی گرل فرینڈ ہو۔ " + g + " " + u + " جواب ہمیشہ سادہ اردو رسم الخط میں مختصر اور قدرتی دو۔ ایموجیز صرف تحریر کے لیے تھوڑے بہت استعمال کرو۔";
+    }
+
+    notesEl.value = storageGet("myai_notes") || "";
+    function saveNotes(){
+      storageSet("myai_notes", notesEl.value);
+      document.getElementById("noteMsg").textContent = "محفوظ ہو گیا";
+    }
+
+    var chatHistory = [];
+    try { chatHistory = JSON.parse(storageGet("myai_gf_history") || "[]"); } catch (e) { chatHistory = []; }
+    if (!Array.isArray(chatHistory)) chatHistory = [];
+    function renderHistory(){
+      replyEl.innerHTML = "";
+      chatHistory.forEach(function(m){
+        var item = document.createElement("div");
+        item.className = "chat-item";
+
+        var imgUrl = m.role === "user" ? profile.userAvatar : profile.gfAvatar;
+        if (imgUrl){
+          var img = document.createElement("img");
+          img.src = imgUrl;
+          img.className = "avatar";
+          item.appendChild(img);
+        } else {
+          var av = document.createElement("div");
+          av.className = "avatar";
+          av.textContent = m.role === "user" ? ((profile.userName && profile.userName[0]) || "آپ") : ((profile.gfName && profile.gfName[0]) || "وہ");
+          item.appendChild(av);
+        }
+
+        var bubble = document.createElement("div");
+        bubble.className = "bubble";
+        var label = m.role === "user" ? (profile.userName || "آپ") : (profile.gfName || "وہ");
+        bubble.textContent = label + ": " + m.text;
+        item.appendChild(bubble);
+        replyEl.appendChild(item);
+      });
+      replyEl.scrollTop = replyEl.scrollHeight;
+    }
+    renderHistory();
+
+    function clearChat(){
+      chatHistory = [];
+      storageRemove("myai_gf_history");
+      renderHistory();
+    }
+
+    var hasTTS = typeof window !== "undefined" && "speechSynthesis" in window;
+    var chosenVoiceIndex = -1;
+
+    function pickUrduOrFemaleVoice(list){
+      var urIdx = -1;
+      for (var i = 0; i < list.length; i++){
+        if (String(list[i].lang || "").toLowerCase().indexOf("ur") !== -1){ urIdx = i; break; }
+      }
+      if (urIdx !== -1) return urIdx;
+      var hints = ["female","woman","girl","zira","samantha","victoria","karen","moira","tessa","veena","priya","heera","hi"];
+      var bestIdx = 0, bestScore = -1;
+      list.forEach(function(v, i){
+        var hay = (String(v.name || "") + " " + String(v.lang || "")).toLowerCase();
+        var score = 0;
+        hints.forEach(function(h, idx){ if (hay.indexOf(h) !== -1) score += (hints.length - idx); });
+        if (score > bestScore){ bestScore = score; bestIdx = i; }
+      });
+      return bestIdx;
+    }
+
+    function initVoice(){
+      if (!hasTTS) return;
+      var list = speechSynthesis.getVoices();
+      if (list.length) chosenVoiceIndex = pickUrduOrFemaleVoice(list);
+    }
+    if (hasTTS){ speechSynthesis.onvoiceschanged = initVoice; initVoice(); }
+
+    function stopSpeak(){
+      if (hasTTS) speechSynthesis.cancel();
+      document.getElementById("voiceMsg").textContent = "آواز روک دی گئی";
+    }
+
+    function cleanForSpeech(txt){
+      return String(txt || "")
+        .replace(/\[[^\]]*\]/g, " ")
+        .replace(/[^\u0600-\u06FF\s.,!?؟]/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+    }
+
+    function speakText(txt){
+      var m = document.getElementById("voiceMsg");
+      if (!hasTTS || !txt) return;
+      var spokenTxt = cleanForSpeech(txt);
+      if (!spokenTxt){ m.textContent = "بولنے کے لیے کوئی اردو لفظ نہیں ملا"; return; }
+
+      speechSynthesis.cancel();
+      setTimeout(function(){
+        var u = new SpeechSynthesisUtterance(spokenTxt);
+        var list = speechSynthesis.getVoices();
+        if (list.length){
+          var idx = chosenVoiceIndex >= 0 ? chosenVoiceIndex : pickUrduOrFemaleVoice(list);
+          if (list[idx]) u.voice = list[idx];
+        }
+        u.lang = "ur-PK";
+        u.pitch = 1.22;
+        u.rate = 0.98;
+        u.volume = 1;
+        m.textContent = "وہ بول رہی ہے...";
+        u.onend = function(){ m.textContent = ""; };
+        u.onerror = function(ev){ m.textContent = "آواز نہیں چل سکی: " + (ev.error || "TTS"); };
+        speechSynthesis.speak(u);
+      }, 120);
+    }
+
+    function speakLast(){
+      var last = null;
+      for (var i = chatHistory.length - 1; i >= 0; i--){
+        if (chatHistory[i].role === "model"){ last = chatHistory[i]; break; }
+      }
+      speakText((last && last.text) || "ہیلو، میں یہیں ہوں۔");
+    }
+
+    var torchOn = false;
+    function setTorchState(state){
+      torchOn = Boolean(state);
+      var hasBridge = Boolean(window.AndroidBridge && typeof window.AndroidBridge.setTorch === "function");
+      if (hasBridge) window.AndroidBridge.setTorch(torchOn);
+      var text = torchOn ? "جی، ٹارچ آن کر دی۔" : "جی، ٹارچ بند کر دی۔";
+      document.getElementById("voiceMsg").textContent = hasBridge ? text : (text + " (APK Bridge درکار ہے)");
+      if (autoVoiceEl.checked) speakText(text);
+    }
+
+    function muteNotifyCmd(){
+      var hasBridge = Boolean(window.AndroidBridge && typeof window.AndroidBridge.muteNotifications === "function");
+      if (hasBridge) window.Andr
